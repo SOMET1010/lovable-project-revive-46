@@ -1,0 +1,48 @@
+# lovable-project-revive-46 quality gate — Azure DevOps is the execution plane.
+# GitHub remains a source-code repository only (modèle : maestro-quality, pipeline n° 44).
+# Manual cutover: no automatic triggers until the first Azure run is verified.
+trigger: none
+pr: none
+
+name: lovable-project-revive-46-quality-$(Date:yyyyMMdd)$(Rev:.r)
+
+pool:
+  vmImage: ubuntu-22.04
+
+variables:
+  CI: 'true'
+  HUSKY: '0'
+
+jobs:
+  - job: quality
+    displayName: 'TypeScript, lint, tests, build'
+    timeoutInMinutes: 20
+    steps:
+      - checkout: self
+        clean: true
+
+      - task: NodeTool@0
+        displayName: 'Node.js 22'
+        inputs:
+          versionSpec: '22.x'
+
+      - bash: npm ci --no-audit --no-fund
+        displayName: 'Install locked dependencies (package-lock.json)'
+
+      # Gates below all run (succeededOrFailed) so one run reports every step;
+      # any failing gate still fails the pipeline.
+      - bash: npm run typecheck
+        displayName: 'TypeScript (tsc --noEmit)'
+        condition: succeededOrFailed()
+
+      - bash: npm run lint
+        displayName: 'ESLint'
+        condition: succeededOrFailed()
+
+      - bash: npx vitest run
+        displayName: 'Unit and integration tests (vitest)'
+        condition: succeededOrFailed()
+
+      - bash: npm run build
+        displayName: 'Production build'
+        condition: succeededOrFailed()
